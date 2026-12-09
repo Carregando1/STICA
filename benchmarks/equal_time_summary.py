@@ -252,6 +252,31 @@ def summarise(run: Path) -> dict:
             row.pop("best_at", None)
             row.pop("solutions_at", None)
     S["reach"] = reach
+
+    # ---------------------------------------------------------------- mutations behind each solution
+    # mutations/*_mut.json repeat the anytime and reach runs with solution_mutations recorded (2026-12-09, other nodes
+    # than the runs above, so only their mutation counts are used); Wolfram's runs recorded them from the start.
+    def mut_like(res):
+        return {**hist_stats(res["solution_mutations"]), "lanes": res["lanes"], "seconds": res["seconds"],
+                "per_lane_mutations": res["candidates_per_s"] * res["seconds"] / res["lanes"]}
+
+    mut = {"anytime": {}, "reach": {}}
+    for impl in ("numba", "stica"):
+        if f"{impl}_anytime_mut" in d:
+            mut["anytime"][impl] = mut_like(d[f"{impl}_anytime_mut"]["result"])
+        if f"{impl}_reach_mut" in d:
+            mut["reach"][impl] = {row["setup"]["scale"]: mut_like(row) for row in d[f"{impl}_reach_mut"]["result"]["rows"]}
+    wl = {"anytime": [anytime.get("wolfram_compiled")], "reach": list(reach.get("wolfram_compiled", {}).items())}
+    if wl["anytime"][0]:
+        a = wl["anytime"][0]
+        mut["anytime"]["wolfram_compiled"] = {**a["mutations"], "lanes": a["kernels"], "seconds": a["seconds"],
+                                              "per_lane_mutations": a["mutations_total"] / a["kernels"]}
+    if wl["reach"]:
+        mut["reach"]["wolfram_compiled"] = {s: {**r["mutations"], "lanes": r["kernels"], "seconds": r["seconds"],
+                                                "per_lane_mutations": r["mutations_total"] / r["kernels"]}
+                                            for s, r in wl["reach"]}
+    if any(mut.values()):
+        S["mutations"] = mut
     if "ladder_timing" in w:
         S["wolfram_ladder_timing"] = {r["setup"]["scale"]: dict(
             interpreted_s=wl_float(r["interpreted_seconds_per_mutation"]),
